@@ -535,6 +535,7 @@ def add_to_cart(db: Session, user: User, dish_id: str, quantity: int = 1) -> dic
     cart.version += 1
     cart.updated_at = utcnow()
     db.commit()
+    db.expire(cart, ["items", "restaurant"])
     return {"ok": True, "added": {"dish_id": dish.id, "name": dish.name, "quantity": quantity}, "cart": view_cart(db, user)}
 
 
@@ -569,6 +570,7 @@ def update_cart_item(db: Session, user: User, dish_id: str, quantity: int) -> di
     cart.version += 1
     cart.updated_at = utcnow()
     db.commit()
+    db.expire(cart, ["items", "restaurant"])
     return {"ok": True, "cart": view_cart(db, user)}
 
 
@@ -584,6 +586,7 @@ def clear_cart(db: Session, user: User) -> dict[str, Any]:
     cart.version += 1
     cart.updated_at = utcnow()
     db.commit()
+    db.expire(cart, ["items", "restaurant"])
     return {"ok": True, "cart": view_cart(db, user)}
 
 

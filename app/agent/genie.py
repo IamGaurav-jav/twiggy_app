@@ -397,9 +397,16 @@ async def run_genie_turn(
             if not final_text:
                 final_text = "I completed checking Twiggy for you. Would you like me to adjust or preview your order?"
 
-    except Exception as exc:
-        logger.exception("Genie turn failed")
-        yield {"type": "error", "message": f"Genie hit an issue: {exc}"}
+    except BaseException as exc:
+        if isinstance(exc, BaseExceptionGroup):
+            sub_msgs = []
+            for sub in exc.exceptions:
+                sub_msgs.append(f"{type(sub).__name__}: {sub}")
+            detail = " | ".join(sub_msgs)
+        else:
+            detail = f"{type(exc).__name__}: {exc}"
+        logger.exception("Genie turn failed: %s", detail)
+        yield {"type": "error", "message": f"Genie hit an issue: {detail}"}
         return
 
     # Stream reply text in smooth chunks for responsive UX (G1)

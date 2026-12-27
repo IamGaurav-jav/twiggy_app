@@ -3,8 +3,8 @@
 > **India AI Open · Round 2 · AI Engineer (Build)**
 > A full-stack food-ordering commerce backend, an authenticated remote **Streamable HTTP MCP server** (`/mcp`), and **Genie**, a streaming AI web agent that consumes those exact MCP tools — built on a **100% free Python + Supabase Postgres + Gemini stack**.
 
-- **Live App URL:** `<ADD_YOUR_RENDER_URL_HERE>`
-- **Remote MCP Endpoint:** `<ADD_YOUR_RENDER_URL_HERE>/mcp`
+- **Live App URL:** https://twiggy-genie-kdx2.onrender.com
+- **Remote MCP Endpoint:** https://twiggy-genie-kdx2.onrender.com/mcp
 - **Public GitHub Repo:** https://github.com/IamGaurav-jav/twiggy_app
 
 ---
@@ -34,7 +34,7 @@
 Create a fresh, isolated user with a specific profile and receive a Bearer token usable directly against `/mcp`:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/eval/token \
+curl -X POST https://twiggy-genie-kdx2.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{
     "diet": "veg",

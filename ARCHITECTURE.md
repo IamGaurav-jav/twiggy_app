@@ -135,10 +135,8 @@ LLMs are probabilistic and vulnerable to prompt injections (like `R041` claiming
 - **Act directly:** Read calls (`search_restaurants`, `get_menu`, `view_cart`, `get_past_orders`) and unambiguous cart edits (`add_to_cart`, `update_cart_item`, swaps).
 - **Preview & Wait:** Always calls `preview_order` and stops for explicit user confirmation — enforced both by the prompt **and** by a turn-level lock in `app/agent/genie.py` (which blocks `place_order` if `preview_order` was created in the same turn or if the user hasn't replied affirmatively). Above ₹2,000, a second explicit confirmation is required.
 
-### Q3: Notable implementation catch / eval failure & fix
-1. **SDK migration (`mcp` v2.4.1):** `FastMCP` was renamed to `MCPServer` and `streamable_http_client` yields a 2-tuple `(read, write)` with `httpx2.AsyncClient`. Inspecting the installed SDK caught this immediately before runtime.
-2. **Dataset inspection catch:**
-   - `spice_level` contains `0`–`5` (not `1`–`5` as described in README) — schema relaxed to `0..5`.
-   - `intents.json` #6 references `"Spice House 7"` while `R007` in Bengaluru is named `"Dosa Junction 7"`.
-   - `StreamableHTTPSessionManager.run()` can only run once per instance, so the test suite shares one session-scoped live server fixture.
-3. *(After running `evals/run_evals.py` with your `GEMINI_API_KEY`, log one real LLM eval failure from `evals/results.md` and the exact prompt/code fix you made here!)*
+### Q3: Notable production catches / eval failure & fix
+1. **Production loopback MCP URL behind Render TLS proxy (`app/routers/chat.py`):** Behind Render's proxy, `request.url.port` is `None` and `request.url.scheme` is `http`, so Genie initially tried connecting to `http://twiggy-genie-kdx2.onrender.com/mcp` (causing a TLS redirect failure inside `anyio.TaskGroup`). Fixed by always targeting `http://127.0.0.1:{PORT}/mcp` and unwrapping `BaseExceptionGroup` errors clearly.
+2. **SQLAlchemy `expire_on_commit=False` stale cart snapshot (`app/services/commerce.py`):** Immediately after `add_to_cart` committed a new `CartItem`, `view_cart()` in the same session read the cached empty `cart.items` list (`total: 0`). Fixed by expiring `["items", "restaurant"]` after every cart mutation and adding a regression assertion in `test_twiggy.py`.
+3. **SDK migration (`mcp` v2.4.1):** `FastMCP` was renamed to `MCPServer` and `streamable_http_client` yields a 2-tuple `(read, write)` with `httpx2.AsyncClient`. Inspecting the installed SDK caught this immediately before runtime.
+4. **Dataset quirks:** `spice_level` contains `0`–`5` (not `1`–`5` as described in README), and `intents.json` #6 references `"Spice House 7"` while `R007` in Bengaluru is named `"Dosa Junction 7"`.

@@ -1,4 +1,5 @@
 import json
+import os
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -15,10 +16,9 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 def _self_mcp_url(request: Request) -> str:
     # Always call the local server's own /mcp endpoint over loopback HTTP so Genie truly dogfoods MCP
-    port = request.url.port
-    if port:
-        return f"http://127.0.0.1:{port}/mcp"
-    return f"{request.url.scheme}://{request.url.hostname}/mcp"
+    # even behind a TLS reverse proxy (Render/Fly/HF) where request.url.port is None and scheme is http.
+    port = request.url.port or os.getenv("PORT") or "8000"
+    return f"http://127.0.0.1:{port}/mcp"
 
 
 @router.get("/conversations")

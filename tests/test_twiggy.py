@@ -323,6 +323,8 @@ async def test_mcp_streamable_http_protocol_end_to_end(live_server_url: str):
         # add_to_cart D0001
         added = await mcp_client.call_tool("add_to_cart", {"dish_id": "D0001", "quantity": 1})
         assert added["ok"] is True
+        assert added["cart"]["empty"] is False
+        assert added["cart"]["total"] > 0
 
         # view_cart
         cart = await mcp_client.call_tool("view_cart", {})
