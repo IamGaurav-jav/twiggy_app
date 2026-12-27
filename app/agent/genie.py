@@ -191,12 +191,12 @@ async def _generate_with_fallback(
                         contents=contents,
                         config=active_config,
                     ),
-                    timeout=14.0,
+                    timeout=24.0,
                 )
                 _LAST_WORKING_MODEL = model_name
                 return resp, model_name
             except asyncio.TimeoutError:
-                errors.append(f"{model_name}: timed out after 14s")
+                errors.append(f"{model_name}: timed out after 24s")
                 if not discovered:
                     discovered = True
                     for dm in await asyncio.to_thread(_discover_flash_models, client):
@@ -207,8 +207,13 @@ async def _generate_with_fallback(
                 msg = str(exc)
                 low = msg.lower()
                 errors.append(f"{model_name}: {msg[:200]}")
-                # If a model rejects thinking_budget=0, retry immediately without thinking_config
-                if "thinking" in low and getattr(active_config, "thinking_config", None) is not None and attempt == 0:
+                # If a model rejects thinking_budget=0 (e.g. generic 400 INVALID_ARGUMENT on gemini-3.5-flash-lite),
+                # retry immediately without thinking_config.
+                if (
+                    ("thinking" in low or "invalid_argument" in low or "400" in low)
+                    and getattr(active_config, "thinking_config", None) is not None
+                    and attempt == 0
+                ):
                     active_config = active_config.model_copy(update={"thinking_config": None})
                     continue
                 is_fallback_worthy = any(
@@ -285,7 +290,7 @@ async def run_genie_turn(
 
     genai_client = genai.Client(
         api_key=settings.gemini_api_key,
-        http_options=types.HttpOptions(timeout=13_000),
+        http_options=types.HttpOptions(timeout=22_000),
     )
     models = [settings.gemini_model] + [m for m in settings.fallback_model_list if m != settings.gemini_model]
 
