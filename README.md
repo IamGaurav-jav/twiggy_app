@@ -161,6 +161,33 @@ python evals/run_evals.py --base-url http://127.0.0.1:8000 --count 25 --delay-ms
 
 ---
 
+## Test Logins & Feature Status
+
+- **Instant guest / test user (1 click in UI):** Click **"Try Instant Demo Guest"** on the login screen (calls `POST /api/eval/token` with your chosen city/diet/allergens/budget).
+- **Automated test token:** `POST https://twiggy-genie-kdx2.onrender.com/api/eval/token` (see above).
+- **Sign up:** Create any email/password account directly on the live site.
+
+| Requirement | Status |
+| --- | :---: |
+| M1 Auth, profile & per-user isolation | Done |
+| M2 Commerce API, Haversine ETA & simulator | Done |
+| M3 Remote Streamable HTTP MCP (`/mcp`, 8 required + 4 helper tools) | Done |
+| M4 Genie agent (multi-turn, clarify, preview & confirm) | Done |
+| M5 Code guardrails (allergens, diet, closed, `confirmation_id`, `>₹2,000`, 8 prompt injections) | Done |
+| M6 Reproducible eval script (`evals/run_evals.py`) | Done *(live run depends on Gemini free-tier availability)* |
+| G1 Streaming chat + collapsible tool-call trace | Done |
+| G2 Preference memory (`"Your Usual"`) | Done |
+| G3 Live SSE order tracking in chat | Done |
+| Bonus: Hinglish, Time/Weather picks, Voice mic + TTS | Done |
+
+---
+
+## AI Usage Log
+
+Built solo with **Antigravity (AI pair-programming assistant)** for scaffolding, debugging production issues (Render TLS loopback `/mcp` URL, SQLAlchemy `expire_on_commit` stale cart, `mcp` SDK v2 migration, Gemini model discovery/fallback), frontend styling, test authoring, and documentation. All architecture decisions, dataset verification, GitHub/Supabase/Render deployment, and code review were verified directly by the author.
+
+---
+
 ## Free Production Deployment (Supabase Postgres + Render)
 
 1. **Database (Supabase Free):** Create a project in Supabase → **Connect** → copy the **Session pooler** URI (IPv4, port `5432`, `postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`).
