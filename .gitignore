@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Env & secrets
+.env
+.env.local
+.env.*.local
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Node / Web build
+web/node_modules/
+web/dist/
+app/static/
+
+# Eval artifacts (optional: keep results.md & results.json tracked!)
+evals/*.tmp
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

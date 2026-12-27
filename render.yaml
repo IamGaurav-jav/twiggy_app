@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Paste Supabase IPv4 Session Pooler URI (port 5432)
+      - key: GEMINI_API_KEY
+        sync: false # Paste free Gemini API key from Google AI Studio
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: SIMULATOR_STEP_SECONDS
+        value: "10"
+      - key: CONFIRMATION_TTL_SECONDS
+        value: "300"
+      - key: HIGH_VALUE_THRESHOLD_INR
+        value: "2000"
