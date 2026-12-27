@@ -174,19 +174,30 @@ async def _generate_with_fallback(
             continue
         tried.add(model_name)
 
+        active_config = config
         for attempt in range(2):
             try:
-                resp = await asyncio.to_thread(
-                    client.models.generate_content,
-                    model=model_name,
-                    contents=contents,
-                    config=config,
+                resp = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        client.models.generate_content,
+                        model=model_name,
+                        contents=contents,
+                        config=active_config,
+                    ),
+                    timeout=28.0,
                 )
                 return resp, model_name
+            except asyncio.TimeoutError:
+                errors.append(f"{model_name}: timed out after 28s")
+                break
             except Exception as exc:
                 msg = str(exc)
                 low = msg.lower()
                 errors.append(f"{model_name}: {msg[:240]}")
+                # If a model rejects thinking_budget=0, retry immediately without thinking_config
+                if "thinking" in low and getattr(active_config, "thinking_config", None) is not None and attempt == 0:
+                    active_config = active_config.model_copy(update={"thinking_config": None})
+                    continue
                 is_rate = "429" in low or "resource_exhausted" in low or "quota" in low
                 is_not_found = "404" in low or "not found" in low or "no longer available" in low
                 if is_not_found:
@@ -261,7 +272,10 @@ async def run_genie_turn(
     output_tokens = 0
     model_used = settings.gemini_model
 
-    genai_client = genai.Client(api_key=settings.gemini_api_key)
+    genai_client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=26_000),
+    )
     models = [settings.gemini_model] + [m for m in settings.fallback_model_list if m != settings.gemini_model]
 
     system_prompt = build_system_prompt(
@@ -289,6 +303,7 @@ async def run_genie_turn(
                 system_instruction=system_prompt,
                 tools=tools,
                 temperature=0.2,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
             )
 
             created_preview_this_turn = False
@@ -304,7 +319,9 @@ async def run_genie_turn(
                 fn_calls = [p.function_call for p in parts if getattr(p, "function_call", None) is not None]
 
                 if not fn_calls:
-                    text_parts = [p.text for p in parts if getattr(p, "text", None)]
+                    text_parts = [
+                        p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", False)
+                    ]
                     final_text = "\n".join(text_parts).strip()
                     break
 

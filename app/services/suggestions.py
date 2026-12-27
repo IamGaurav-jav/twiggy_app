@@ -169,10 +169,14 @@ async def get_suggestions(db: Session, user: User) -> dict[str, Any]:
         if len(picks) >= 4:
             break
 
+    available_cuisines = sorted({r.cuisine for r in open_rests})
+    preferred = [c for c in slot["cuisines"] if c in available_cuisines]
+    featured_cuisine = preferred[0] if preferred else (available_cuisines[0] if available_cuisines else "South Indian")
+
     quick_prompts = [
         slot["prompt"],
         f"Kuch spicy {user.diet} lao ₹{min(user.default_budget, 350)} ke andar",
-        f"Top-rated {slot['cuisines'][0]} near me",
+        f"Top-rated {featured_cuisine} near me",
     ]
     if usuals:
         quick_prompts.insert(0, f"My usual from {usuals[0]['restaurant_name']}")

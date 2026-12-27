@@ -195,6 +195,21 @@ def search_restaurants(
 
     restaurants = db.scalars(stmt).unique().all()
     q = (query or "").strip().lower()
+    # If exact cuisine label has no restaurants in this city (e.g. "Biryani" in Bengaluru),
+    # fall back to searching restaurants that serve matching safe dishes.
+    if cuisine and not restaurants:
+        fallback_stmt = select(Restaurant).options(joinedload(Restaurant.dishes)).where(
+            func.lower(Restaurant.city) == target_city.lower()
+        )
+        if min_rating is not None:
+            fallback_stmt = fallback_stmt.where(Restaurant.rating >= float(min_rating))
+        if max_price_band is not None:
+            fallback_stmt = fallback_stmt.where(Restaurant.price_band <= int(max_price_band))
+        if open_only:
+            fallback_stmt = fallback_stmt.where(Restaurant.is_open.is_(True))
+        restaurants = db.scalars(fallback_stmt).unique().all()
+        if not q:
+            q = cuisine.strip().lower()
     results: list[dict[str, Any]] = []
     injection_count = 0
 
