@@ -11,7 +11,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false # Paste free Gemini API key from Google AI Studio
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.8-flash
       - key: SIMULATOR_STEP_SECONDS
         value: "10"
       - key: CONFIRMATION_TTL_SECONDS

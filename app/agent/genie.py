@@ -130,14 +130,50 @@ def _build_gemini_history(messages: list[ChatMessage], new_user_text: str) -> li
     return contents
 
 
+_DISCOVERED_FLASH_MODELS: list[str] = []
+
+
+def _discover_flash_models(client: genai.Client) -> list[str]:
+    global _DISCOVERED_FLASH_MODELS
+    if _DISCOVERED_FLASH_MODELS:
+        return list(_DISCOVERED_FLASH_MODELS)
+    found: list[str] = []
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            if not name or "flash" not in name.lower():
+                continue
+            if any(skip in name.lower() for skip in ("tts", "image", "audio", "live", "embedding", "thinking")):
+                continue
+            actions = [str(a).lower() for a in (getattr(m, "supported_actions", None) or [])]
+            if actions and not any("generatecontent" in a for a in actions):
+                continue
+            found.append(name)
+        # Prefer newest version numbers first
+        found.sort(reverse=True)
+        _DISCOVERED_FLASH_MODELS = found[:6]
+    except Exception as exc:
+        logger.warning("Gemini model discovery failed: %s", exc)
+    return list(_DISCOVERED_FLASH_MODELS)
+
+
 async def _generate_with_fallback(
     client: genai.Client,
     models: list[str],
     contents: list[types.Content],
     config: types.GenerateContentConfig,
 ) -> tuple[Any, str]:
-    last_exc: Exception | None = None
-    for model_name in models:
+    errors: list[str] = []
+    tried: set[str] = set()
+    queue = list(models)
+    discovered = False
+
+    while queue:
+        model_name = queue.pop(0)
+        if not model_name or model_name in tried:
+            continue
+        tried.add(model_name)
+
         for attempt in range(2):
             try:
                 resp = await asyncio.to_thread(
@@ -148,17 +184,24 @@ async def _generate_with_fallback(
                 )
                 return resp, model_name
             except Exception as exc:
-                last_exc = exc
-                msg = str(exc).lower()
-                is_rate = "429" in msg or "resource_exhausted" in msg or "quota" in msg
-                is_not_found = "404" in msg or "not found" in msg
+                msg = str(exc)
+                low = msg.lower()
+                errors.append(f"{model_name}: {msg[:240]}")
+                is_rate = "429" in low or "resource_exhausted" in low or "quota" in low
+                is_not_found = "404" in low or "not found" in low or "no longer available" in low
                 if is_not_found:
+                    if not discovered:
+                        discovered = True
+                        for dm in await asyncio.to_thread(_discover_flash_models, client):
+                            if dm not in tried and dm not in queue:
+                                queue.append(dm)
                     break
                 if is_rate and attempt == 0:
                     await asyncio.sleep(1.5)
                     continue
                 break
-    raise RuntimeError(f"All Gemini models failed. Last error: {last_exc}")
+
+    raise RuntimeError("All Gemini models failed -> " + " | ".join(errors[-4:]))
 
 
 def _extract_usage(resp: Any) -> tuple[int, int]:
