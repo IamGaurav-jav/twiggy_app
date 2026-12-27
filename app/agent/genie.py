@@ -131,6 +131,7 @@ def _build_gemini_history(messages: list[ChatMessage], new_user_text: str) -> li
 
 
 _DISCOVERED_FLASH_MODELS: list[str] = []
+_LAST_WORKING_MODEL: str | None = None
 
 
 def _discover_flash_models(client: genai.Client) -> list[str]:
@@ -141,17 +142,19 @@ def _discover_flash_models(client: genai.Client) -> list[str]:
     try:
         for m in client.models.list():
             name = (getattr(m, "name", "") or "").replace("models/", "")
-            if not name or "flash" not in name.lower():
+            low = name.lower()
+            if not name or "flash" not in low:
                 continue
-            if any(skip in name.lower() for skip in ("tts", "image", "audio", "live", "embedding", "thinking")):
+            if any(skip in low for skip in ("tts", "image", "audio", "live", "embedding", "thinking", "omni", "vision", "robotics")):
                 continue
             actions = [str(a).lower() for a in (getattr(m, "supported_actions", None) or [])]
             if actions and not any("generatecontent" in a for a in actions):
                 continue
             found.append(name)
-        # Prefer newest version numbers first
-        found.sort(reverse=True)
-        _DISCOVERED_FLASH_MODELS = found[:6]
+        # Prefer flash-lite / stable models first (less 503 load + better free-tier quota), then newer versions
+        lite = sorted([n for n in found if "lite" in n.lower()], reverse=True)
+        std = sorted([n for n in found if "lite" not in n.lower()], reverse=True)
+        _DISCOVERED_FLASH_MODELS = (lite + std)[:12]
     except Exception as exc:
         logger.warning("Gemini model discovery failed: %s", exc)
     return list(_DISCOVERED_FLASH_MODELS)
@@ -163,9 +166,13 @@ async def _generate_with_fallback(
     contents: list[types.Content],
     config: types.GenerateContentConfig,
 ) -> tuple[Any, str]:
+    global _LAST_WORKING_MODEL
     errors: list[str] = []
     tried: set[str] = set()
-    queue = list(models)
+    queue: list[str] = []
+    if _LAST_WORKING_MODEL:
+        queue.append(_LAST_WORKING_MODEL)
+    queue.extend(models)
     discovered = False
 
     while queue:
@@ -184,35 +191,39 @@ async def _generate_with_fallback(
                         contents=contents,
                         config=active_config,
                     ),
-                    timeout=28.0,
+                    timeout=14.0,
                 )
+                _LAST_WORKING_MODEL = model_name
                 return resp, model_name
             except asyncio.TimeoutError:
-                errors.append(f"{model_name}: timed out after 28s")
+                errors.append(f"{model_name}: timed out after 14s")
+                if not discovered:
+                    discovered = True
+                    for dm in await asyncio.to_thread(_discover_flash_models, client):
+                        if dm not in tried and dm not in queue:
+                            queue.append(dm)
                 break
             except Exception as exc:
                 msg = str(exc)
                 low = msg.lower()
-                errors.append(f"{model_name}: {msg[:240]}")
+                errors.append(f"{model_name}: {msg[:200]}")
                 # If a model rejects thinking_budget=0, retry immediately without thinking_config
                 if "thinking" in low and getattr(active_config, "thinking_config", None) is not None and attempt == 0:
                     active_config = active_config.model_copy(update={"thinking_config": None})
                     continue
-                is_rate = "429" in low or "resource_exhausted" in low or "quota" in low
-                is_not_found = "404" in low or "not found" in low or "no longer available" in low
-                if is_not_found:
-                    if not discovered:
-                        discovered = True
-                        for dm in await asyncio.to_thread(_discover_flash_models, client):
-                            if dm not in tried and dm not in queue:
-                                queue.append(dm)
-                    break
-                if is_rate and attempt == 0:
-                    await asyncio.sleep(1.5)
-                    continue
+                is_fallback_worthy = any(
+                    k in low for k in ("404", "not found", "no longer available", "429", "resource_exhausted", "quota", "503", "unavailable")
+                )
+                if is_fallback_worthy and not discovered:
+                    discovered = True
+                    for dm in await asyncio.to_thread(_discover_flash_models, client):
+                        if dm not in tried and dm not in queue:
+                            queue.append(dm)
+                # Fast-fail to next model on 404/429/503 instead of stalling the user
                 break
 
-    raise RuntimeError("All Gemini models failed -> " + " | ".join(errors[-4:]))
+    _LAST_WORKING_MODEL = None
+    raise RuntimeError("All Gemini models failed -> " + " | ".join(errors[-6:]))
 
 
 def _extract_usage(resp: Any) -> tuple[int, int]:
@@ -274,7 +285,7 @@ async def run_genie_turn(
 
     genai_client = genai.Client(
         api_key=settings.gemini_api_key,
-        http_options=types.HttpOptions(timeout=26_000),
+        http_options=types.HttpOptions(timeout=13_000),
     )
     models = [settings.gemini_model] + [m for m in settings.fallback_model_list if m != settings.gemini_model]
 
